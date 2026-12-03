@@ -1287,6 +1287,8 @@ html.mt .group h2{color:#B5651D}
 #managePage .lrow.ldrag{opacity:.45}
 #managePage .lrow.lbefore{box-shadow:0 -3px 0 var(--accent)}
 #managePage .lrow.lafter{box-shadow:0 3px 0 var(--accent)}
+@keyframes mshake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.modal.mshake{animation:mshake .35s}
 @keyframes needsave{0%,100%{box-shadow:0 0 0 0 rgba(255,160,40,.0)}50%{box-shadow:0 0 0 6px rgba(255,160,40,.45)}}
 .btn.needsave{animation:needsave 1.2s ease-in-out infinite}
 
@@ -2039,7 +2041,7 @@ function openModal(title,body,buttons,cb,wide){closeModal();modalCb=cb;
   bg.innerHTML='<div class="modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"'+(wide?' style="width:min(760px,100%)"':'')+'><header><h3>'+esc(title)+'</h3><button data-m="close" aria-label="關閉">×</button></header><div class="mb">'+body+'</div><div class="mf">'+
     buttons.map(b=>'<button class="btn'+(b[2]?' '+b[2]:'')+'" data-m="'+b[1]+'">'+esc(b[0])+'</button>').join('')+'</div></div>';
   document.body.appendChild(bg);
-  bg.addEventListener('click',async e=>{if(e.target===bg)return closeModal();const b=e.target.closest('[data-m]');if(!b)return;
+  bg.addEventListener('click',async e=>{if(e.target===bg){/* 有輸入欄位的視窗（新增／編輯案場等）點外面不關，免得填一半不見；要按 ✕ 或取消 */const md=bg.querySelector('.modal');if(md&&md.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea,select')){md.classList.remove('mshake');void md.offsetWidth;md.classList.add('mshake');toast('要關掉請按右上角 ✕ 或「取消」');return}return closeModal()}const b=e.target.closest('[data-m]');if(!b)return;
     if(b.dataset.m==='close')return closeModal();
     if(modalCb){b.disabled=true;const old=b.textContent;b.textContent='處理中…';let done=false;
       try{done=await modalCb(b.dataset.m,bg,b)}catch(err){showErr(err.message)}
