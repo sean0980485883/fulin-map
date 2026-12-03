@@ -924,6 +924,16 @@ select option{background:#1C2A38;color:var(--ink)}
 .recent .ri a{grid-row:1 / span 2;grid-column:2;align-self:center;font-size:12px;font-weight:700;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:4px 8px;color:var(--ink);white-space:nowrap}
 .recent .ri a:hover{border-color:var(--accent,#1F63E0)}
 @media (max-width:760px){.recent{display:none!important}}
+/* 車子維修 */
+.mfix{display:block;margin:2px 4px;padding:2px 8px;border-radius:6px;background:#ECEFF1;border:1px dashed #78909C;color:#37474F;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mfix:hover{background:#fff}
+.cfform{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px}.cfform label{display:grid;gap:4px;font-size:13px;font-weight:700}
+.cfform select,.cfform input{padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:#1C2A33}
+.cfh{font-weight:700;margin:4px 0 6px}
+.cfrow{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px}.cfrow span{flex:1;color:var(--muted)}.cfrow.on{border-color:#D9822B;background:rgba(217,130,43,.08)}
+.cfrow .btn{padding:4px 10px;font-size:13px}
+#gpop .gpb button.fix{opacity:.55}
+@media (max-width:640px){.cfform{grid-template-columns:1fr 1fr}.cfform label:first-of-type{grid-column:1 / -1}}
 /* 月曆預定進場：名字後面的檔案按鈕 */
 .mqf{display:inline-block;margin:0 2px 0 4px;padding:0 3px;border-radius:5px;font-size:13px;line-height:1.3;cursor:pointer;vertical-align:1px;background:rgba(255,255,255,.7);border:1px solid rgba(31,99,224,.35)}
 .mqf:hover{background:#fff;border-color:#1F63E0}
@@ -2046,7 +2056,26 @@ function openModal(title,body,buttons,cb,wide){closeModal();modalCb=cb;
     if(modalCb){b.disabled=true;const old=b.textContent;b.textContent='處理中…';let done=false;
       try{done=await modalCb(b.dataset.m,bg,b)}catch(err){showErr(err.message)}
       b.disabled=false;b.textContent=old;if(done)closeModal()}});
-  bg.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()})}
+  bg.addEventListener('keydown',e=>{if(e.key==='Escape'){const md=bg.querySelector('.modal');if(md&&md.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea,select'))return;closeModal()}})}
+// ---- 車子維修：選車＋開始～結束；月曆當天顯示「🔧 車 維修」，排班選車時標「維修中」（還是可以選） ----
+function carFixOf(d){return (DB.carfix||[]).filter(f=>f.car&&d>=f.from&&d<=(f.to||f.from))}
+function openCarFix(editId){const A=isAdmin();let ed=editId?(DB.carfix||[]).find(f=>f.id===editId)||null:null;
+  const body=()=>{const list=(DB.carfix||[]).filter(f=>(f.to||f.from)>=DB.today||(ed&&f.id===ed.id)).sort((a,b)=>a.from.localeCompare(b.from));const def=schedDate&&schedDate>=DB.today?schedDate:DB.today;
+    return (A?'<div class="cfform"><input type="hidden" id="cfId" value="'+esc(ed?ed.id:'')+'"><label>車子<select id="cfCar"><option value="">請選車子</option>'+DB.cars.map(c=>'<option'+(ed&&ed.car===c?' selected':'')+'>'+esc(c)+'</option>').join('')+(ed&&!DB.cars.includes(ed.car)?'<option selected>'+esc(ed.car)+'</option>':'')+'</select></label>'+
+      '<label>開始<input type="date" id="cfFrom" value="'+esc(ed?ed.from:def)+'"></label><label>結束<input type="date" id="cfTo" value="'+esc(ed?ed.to:def)+'"></label></div>'+
+      '<div class="foot" style="margin:6px 0 12px">'+(ed?'正在修改「'+esc(ed.car)+'」這筆，改好按「儲存」':'選車子和日期，按「儲存」。只修一天的話，開始和結束選同一天')+'</div>':'')+
+      '<div class="cfh">已安排的維修</div>'+(list.length?list.map(f=>'<div class="cfrow'+(ed&&ed.id===f.id?' on':'')+'"><b>🔧 '+esc(f.car)+'</b><span>'+esc(mdw(f.from))+(f.to!==f.from?' ～ '+esc(mdw(f.to)):'')+'</span>'+(A?'<button class="btn" data-m="edit_'+esc(f.id)+'">修改</button><button class="btn" data-m="del_'+esc(f.id)+'">刪除</button>':'')+'</div>').join(''):'<div class="foot">目前沒有安排維修</div>')};
+  const redraw=bg=>{const mb=bg.querySelector('.mb');if(mb)mb.innerHTML=body()};
+  openModal('🔧 車子維修',body(),A?[['關閉','close'],['儲存','save','primary']]:[['關閉','close','primary']],async(act,bg)=>{
+    if(act.startsWith('edit_')){ed=(DB.carfix||[]).find(f=>f.id===act.slice(5))||null;redraw(bg);return false}
+    if(act.startsWith('del_')){const f=(DB.carfix||[]).find(x=>x.id===act.slice(4));if(!f||!confirm('要刪除「'+f.car+' '+mdw(f.from)+(f.to!==f.from?'～'+mdw(f.to):'')+'」這筆維修嗎？'))return false;
+      await api('carfix_delete',{id:f.id});DB.carfix=(DB.carfix||[]).filter(x=>x.id!==f.id);if(ed&&ed.id===f.id)ed=null;redraw(bg);renderToday();toast('已刪除');return false}
+    if(act==='save'){const car=$('cfCar').value,from=$('cfFrom').value,to=$('cfTo').value||from,id=$('cfId').value;
+      if(!car){toast('請選車子');return false}if(!from){toast('請選開始日');return false}if(to<from){toast('結束日不能早於開始日');return false}
+      const r=await api('carfix_save',{fix:{id,car,from,to}});const nid=(r.data&&r.data.id)||id;DB.carfix=(DB.carfix||[]).filter(x=>x.id!==nid).concat([{id:nid,car,from,to}]);
+      ed=null;redraw(bg);renderToday();toast('已儲存：'+car+' '+mdw(from)+(to!==from?'～'+mdw(to):'')+' 維修');return false}
+    return false})}
+document.addEventListener('click',e=>{const f=e.target.closest&&e.target.closest('.mfix');if(!f)return;e.preventDefault();e.stopPropagation();openCarFix(f.dataset.fix)},true);
 // ---- 廠商：詳情、新增／修改、刪除 ----
 function openVendor(id){const v=vendors.find(x=>x.id===id);if(!v)return;const tel=String(v.phone||'').replace(/[^\d+]/g,'');
   const nav=v.lat!=null?'https://www.google.com/maps/dir//'+v.lat.toFixed(5)+','+v.lng.toFixed(5):(v.address?'https://www.google.com/maps/dir//'+encodeURIComponent(v.address):'');
@@ -2477,7 +2506,7 @@ $('todayPage').addEventListener('click',e=>{if(!$('mplan')||schedView!=='month')
 $('todayPage').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;if(t==='wvtheme'){wvTheme=b.dataset.v;try{localStorage.setItem('fulin-wvtheme',wvTheme)}catch(x){}renderToday();return}if(t==='navcopyall'){copyLink(allShareText(b.dataset.d));return}if(t==='navcopysep'){copyLink(allShareText(b.dataset.d,true));return}if(t==='navcopy'){const c=crewsOf(b.dataset.d).find(x=>x.no===+b.dataset.no);if(c)copyLink(crewShareText(c));return}
   if(t==='wprev'||t==='wnext'){schedDate=addDays(schedDate,t==='wprev'?-7:7);renderToday();return}
   if(t==='prev'){schedDate=addDays(schedDate,-1);renderToday()}else if(t==='next'){schedDate=addDays(schedDate,1);renderToday()}else if(t==='today'){schedDate=DB.today;renderToday()}else if(t==='day'){schedDate=b.dataset.v;renderToday()}
-  else if(t==='board'||t==='cards'||t==='week'||t==='month'){schedView=t;renderToday()}else if(t==='mprev'||t==='mnext'){const x=toDate(schedDate);x.setDate(1);x.setMonth(x.getMonth()+(t==='mprev'?-1:1));schedDate=ymd(x);renderToday();return}else if(t==='mday'){const v=b.dataset.v,ed=isAdmin()&&b.dataset.edit;if(e.detail>1){clearTimeout(mdayT);return}clearTimeout(mdayT);mdayT=setTimeout(()=>{schedDate=v;if(window.matchMedia('(min-width:761px)').matches){setPlanDate(v);return}if(ed){openSchedEditor();return}schedView=isPhone()?'cards':'board';renderToday()},260);return}else if(t==='mplan'){planHidden=false;openPlan(schedDate);return}else if(t==='msite'){return}else if(t==='gotoday'){schedDate=b.dataset.v;schedView=window.matchMedia('(max-width:760px)').matches?'cards':'board';renderToday()}else if(t==='map')goMap(b.dataset.id);else if(t==='quote')openQuotesModal(sites.find(x=>x.id===b.dataset.id));else if(t==='info')openSiteInfo(sites.find(x=>x.id===b.dataset.id));else if(t==='share')shareSched();else if(t==='img')saveBoardImage();else if(t==='edit')openSchedEditor()});
+  else if(t==='board'||t==='cards'||t==='week'||t==='month'){schedView=t;renderToday()}else if(t==='mprev'||t==='mnext'){const x=toDate(schedDate);x.setDate(1);x.setMonth(x.getMonth()+(t==='mprev'?-1:1));schedDate=ymd(x);renderToday();return}else if(t==='mday'){const v=b.dataset.v,ed=isAdmin()&&b.dataset.edit;if(e.detail>1){clearTimeout(mdayT);return}clearTimeout(mdayT);mdayT=setTimeout(()=>{schedDate=v;if(window.matchMedia('(min-width:761px)').matches){setPlanDate(v);return}if(ed){openSchedEditor();return}schedView=isPhone()?'cards':'board';renderToday()},260);return}else if(t==='mplan'){planHidden=false;openPlan(schedDate);return}else if(t==='carfix'){openCarFix();return}else if(t==='msite'){return}else if(t==='gotoday'){schedDate=b.dataset.v;schedView=window.matchMedia('(max-width:760px)').matches?'cards':'board';renderToday()}else if(t==='map')goMap(b.dataset.id);else if(t==='quote')openQuotesModal(sites.find(x=>x.id===b.dataset.id));else if(t==='info')openSiteInfo(sites.find(x=>x.id===b.dataset.id));else if(t==='share')shareSched();else if(t==='img')saveBoardImage();else if(t==='edit')openSchedEditor()});
 $('todayPage').addEventListener('change',e=>{if(e.target.id==='sdPick'&&e.target.value){schedDate=e.target.value;renderToday()}
   if(e.target.id==='meSel'){meName=e.target.value;try{localStorage.setItem('fulin-me',meName)}catch(_){}renderToday()}});
 // 找人：這個人今天在哪一組（司機、泰籍工人手機上看最方便）
@@ -2522,12 +2551,13 @@ function monthHtml(d){const x=toDate(d);const y=x.getFullYear(),mo=x.getMonth();
   while(days.length>35&&toDate(days[days.length-7]).getMonth()!==mo)days.splice(-7);
   const A=isAdmin();
   let h='<div class="mcal"><div class="mcalbar"><button class="btn" data-t="mprev">‹</button><b>'+y+' 年 '+(mo+1)+' 月</b><button class="btn" data-t="mnext">›</button>'+
-    (A?'<span class="mtrash" id="mTrash" title="把月曆上的案場拖進來：取消預定、改回待安排">🗑 垃圾桶</span>':'')+(A?'<button class="btn primary" data-t="mplan">＋ 預定進場</button>':'')+'<span class="mlegend"><i class="ev"></i>已排班<i class="pl"></i>預定進場（還沒排）'+(A?'<em>雙擊空白處＝預定進場；拖曳綠色／藍色＝改日期；點日期數字＝編輯那天排班</em>':'')+'</span></div>'+
+    (A?'<span class="mtrash" id="mTrash" title="把月曆上的案場拖進來：取消預定、改回待安排">🗑 垃圾桶</span>':'')+(A?'<button class="btn primary" data-t="mplan">＋ 預定進場</button><button class="btn mfixbtn" data-t="carfix">🔧 車子維修</button>':'')+'<span class="mlegend"><i class="ev"></i>已排班<i class="pl"></i>預定進場（還沒排）'+(A?'<em>雙擊空白處＝預定進場；拖曳綠色／藍色＝改日期；點日期數字＝編輯那天排班</em>':'')+'</span></div>'+
     '<div class="mgrid"><div class="mwd">日</div><div class="mwd">一</div><div class="mwd">二</div><div class="mwd">三</div><div class="mwd">四</div><div class="mwd">五</div><div class="mwd">六</div>';
   days.forEach(dd=>{const t=toDate(dd);const other=t.getMonth()!==mo;const wd=t.getDay();const crews=crewsOf(dd).filter(c=>String(c.leader||'').trim());const inSched=new Set();crews.forEach(c=>crewSites(c).forEach(l=>inSched.add(l)));
     const plan=[];sites.forEach(s=>{if(s.status==='done'||inSched.has(s.name))return;planItems(s).forEach(it=>{if(it.d===dd)plan.push({s,it})})});
     h+='<div class="mday'+(other?' other':'')+(dd===DB.today?' today':'')+(dd===d?' sel':'')+'" data-day="'+dd+'">'+
       '<button class="mdh" data-t="mday" data-v="'+dd+'"'+(A?' data-edit="1" title="編輯這天排班"':'')+'><b class="'+(wd===0?'sun':wd===6?'sat':'')+'">'+t.getDate()+'</b><small>'+lunar(dd)+'</small></button>'+
+      carFixOf(dd).map(f=>'<span class="mfix" data-fix="'+esc(f.id)+'" title="'+esc(f.car+' 維修 '+mdw(f.from)+(f.to!==f.from?'～'+mdw(f.to):''))+'">🔧 '+esc(f.car)+' 維修</span>').join('')+
       crews.filter(c=>crewSites(c).length).map(c=>'<button class="mev segs" data-t="mday" data-v="'+dd+'" data-no="'+c.no+'"'+(A?' draggable="true"':'')+' title="'+esc(crewSites(c).join('、')+(c.leader?'｜'+c.leader:''))+'">'+crewSites(c).map(l=>'<span class="mseg" data-l="'+esc(l)+'" style="--sc:'+lineColor(c,l)+'">'+esc(l)+'</span>').join('')+(c.leader?'<small class="mlead">'+esc(c.leader)+'</small>':'')+'</button>').join('')+
       plan.map(({s,it})=>'<button class="mpl" data-t="msite" data-id="'+s.id+'" data-k="'+it.k+'"'+(A?' draggable="true"':'')+' title="預定進場，還沒排班">'+esc(s.name)+(A?'<span class="mqf" data-qf="'+s.id+'" title="看報價單／檔案">📄</span>':'')+(it.n?'<small>｜'+esc(it.n)+'</small>':'')+'</button>').join('')+
       '</div>'});
@@ -2854,7 +2884,7 @@ function openPick(key){closePick();const anchor=document.querySelector('[data-g=
   if(k==='rd'){title='休息的司機';opts=leaders().concat(allPeople.filter(x=>SPECIAL.test(x))).filter(o=>o===cur||!usedPeople(key).has(o))}
   else if(k==='rw'){title='休息的工人';opts=workersL().filter(o=>o===cur||!usedPeople(key).has(o))}
   else if(k==='l'){title='第 '+(i+1)+' 組・帶頭／司機';opts=leaders().filter(o=>o===cur||!usedPeople(key).has(o))}
-  else if(k==='c'){title='第 '+(i+1)+' 組・車';opts=DB.cars.filter(o=>o===cur||!usedCars(key).has(o))}
+  else if(k==='c'){title='第 '+(i+1)+' 組・車';opts=DB.cars.filter(o=>o===cur||!usedCars(key).has(o));const fx=new Set(carFixOf(draft.date).map(f=>f.car));groups=[['',opts.map(v=>({v,tag:fx.has(v)?'🔧 維修中':'',fx:fx.has(v)}))]]}
   else if(k==='w'){title='';const u=usedPeople(key);
     // 工人格只列「工人」，不放司機／帶頭和全員上班這類特殊選項
     opts=DB.people.filter(p=>p.kind==='工人'&&!SPECIAL.test(p.name)).map(p=>p.name).filter(o=>o===cur||!u.has(o));if(cur&&!opts.includes(cur))opts.unshift(cur)}
@@ -2868,7 +2898,7 @@ function openPick(key){closePick();const anchor=document.querySelector('[data-g=
   const pop=document.createElement('div');pop.id='gpop';
   pop.innerHTML='<div class="gph"><b>'+esc(title||'')+'</b><button data-pk="x" aria-label="關閉">✕</button></div>'+
     ((free||opts.length>12||k==='s')?'<input id="gpq" placeholder="'+(free?'搜尋，或直接打字按 Enter':'搜尋')+'" autocomplete="off">':'')+
-    '<div class="gpl">'+groups.filter(g=>g[1].length).map(g=>(g[0]?'<div class="gpg">'+g[0]+'</div>':'')+'<div class="gpb">'+g[1].map(o=>'<button data-pv="'+esc(o.v)+'" class="'+(o.v===cur||o.on?'on':'')+'">'+(o.on?'✓ ':'')+(o.b?'<span class="dot" style="background:var(--'+BK[o.b].c.slice(2)+')"></span>':'')+esc(o.v)+(o.tag?'<em>'+o.tag+'</em>':'')+'</button>').join('')+'</div>').join('')+
+    '<div class="gpl">'+groups.filter(g=>g[1].length).map(g=>(g[0]?'<div class="gpg">'+g[0]+'</div>':'')+'<div class="gpb">'+g[1].map(o=>'<button data-pv="'+esc(o.v)+'" class="'+(o.v===cur||o.on?'on':'')+(o.fx?' fix':'')+'">'+(o.on?'✓ ':'')+(o.b?'<span class="dot" style="background:var(--'+BK[o.b].c.slice(2)+')"></span>':'')+esc(o.v)+(o.tag?'<em>'+o.tag+'</em>':'')+'</button>').join('')+'</div>').join('')+
     (groups.every(g=>!g[1].length)?'<div class="foot">都排完了</div>':'')+'</div>'+
     (k==='s'?'<button data-pk="x" class="gpdone">完成</button>':cur?'<button data-pk="clear" class="gpclr">清除這格（也可以按 Delete）</button>':'');
   document.body.appendChild(pop);
