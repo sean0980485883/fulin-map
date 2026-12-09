@@ -1643,19 +1643,21 @@ try{const f=JSON.parse(localStorage.getItem('fulin-map-filters')||'null');if(Arr
 // 有 GOOGLE_MAPS_KEY 就用 Google 地圖；沒有或金鑰失效則自動改用備用底圖（Esri）。
 const CENTER={lat:23.1,lng:120.6};
 let M=null; // 地圖轉接層：setView / fit / zoom / clear / add
+// 地圖圖磚存在這台裝置（sw.js）：第二次打開不用重新下載；第一次會在背景把台灣的地圖先存起來
+function warmTiles(base){try{if(!('serviceWorker' in navigator)||location.protocol!=='https:')return;navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(reg=>{let done='';try{done=localStorage.getItem('fulin-warm')||''}catch(e){}if(done===base)return;setTimeout(()=>{reg.active&&reg.active.postMessage({type:'warm',base});try{localStorage.setItem('fulin-warm',base)}catch(e){}},8000)}).catch(()=>{})}catch(e){}}
 function leafletAdapter(){
   const el=$('map');el.innerHTML='';
   const map=L.map(el,{zoomControl:true}).setView([CENTER.lat,CENTER.lng],8);
   // 底圖：一般地圖／衛星（看得到建築物，上面疊路名和地名）。右上「🛰 衛星」切換，每台裝置記住自己的選擇
   const ES='https://server.arcgisonline.com/ArcGIS/rest/services/';
-  const baseStreet=L.tileLayer(ES+'World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
-  const satLayers=[L.tileLayer(ES+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imagery &copy; Esri'}),
-    L.tileLayer(ES+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,opacity:.85}),
-    L.tileLayer(ES+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18})];
+  const TO={crossOrigin:true,keepBuffer:4};const baseStreet=L.tileLayer(ES+'World_Street_Map/MapServer/tile/{z}/{y}/{x}',Object.assign({maxZoom:19,attribution:'Tiles &copy; Esri'},TO));
+  const satLayers=[L.tileLayer(ES+'World_Imagery/MapServer/tile/{z}/{y}/{x}',Object.assign({maxZoom:19,maxNativeZoom:18,attribution:'Imagery &copy; Esri'},TO)),
+    L.tileLayer(ES+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',Object.assign({maxZoom:19,maxNativeZoom:18,opacity:.85},TO)),
+    L.tileLayer(ES+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',Object.assign({maxZoom:19,maxNativeZoom:18},TO))];
   let sat=false;try{sat=localStorage.getItem('fulin-maplayer')==='sat'}catch(e){}
   const setBase=on=>{sat=on;if(on){map.removeLayer(baseStreet);satLayers.forEach(l=>{if(!map.hasLayer(l))l.addTo(map)});satLayers.forEach(l=>l.bringToBack());satLayers[0].bringToBack()}else{satLayers.forEach(l=>map.removeLayer(l));baseStreet.addTo(map);baseStreet.bringToBack()}
     el.classList.toggle('sat',on);const b=$('lyrBtn');if(b){b.textContent=on?'🗺':'🛰';b.title=on?'切換成一般地圖':'切換成衛星（看得到建築物）'}try{localStorage.setItem('fulin-maplayer',on?'sat':'')}catch(e){}};
-  setBase(sat);const lb=$('lyrBtn');if(lb){lb.hidden=false;lb.onclick=()=>setBase(!sat)}
+  setBase(sat);warmTiles(ES+'World_Street_Map/MapServer/tile/');const lb=$('lyrBtn');if(lb){lb.hidden=false;lb.onclick=()=>setBase(!sat)}
   map.zoomControl.setPosition('topright');
   const layer=L.layerGroup().addTo(map);
   const rlayer=L.layerGroup().addTo(map);
