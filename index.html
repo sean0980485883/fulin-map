@@ -924,6 +924,10 @@ select option{background:#1C2A38;color:var(--ink)}
 .recent .ri a{grid-row:1 / span 2;grid-column:2;align-self:center;font-size:12px;font-weight:700;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:4px 8px;color:var(--ink);white-space:nowrap}
 .recent .ri a:hover{border-color:var(--accent,#1F63E0)}
 @media (max-width:760px){.recent{display:none!important}}
+/* 衛星底圖切換 */
+.fitbtn.lyrbtn{top:132px;cursor:pointer}
+.fitbtn.lyrbtn[hidden]{display:none}
+#map.sat .lbl{background:rgba(255,255,255,.92);color:#1C2A33;text-shadow:none;padding:1px 6px;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 /* 車子維修 */
 .mfix{display:block;margin:2px 4px;padding:2px 8px;border-radius:6px;background:#ECEFF1;border:1px dashed #78909C;color:#37474F;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mfix:hover{background:#fff}
@@ -1544,6 +1548,7 @@ html body .hday.t{background:#16A34A;color:#fff;border:0}html body .hday.m{backg
     <div id="map"></div>
     <div class="recent" id="recentBox" hidden></div>
     <button class="fitbtn" id="fit" title="顯示全部案場" aria-label="顯示全部案場">⤢</button>
+    <button class="fitbtn lyrbtn" id="lyrBtn" title="切換成衛星（看得到建築物）" aria-label="切換衛星／一般地圖" hidden>🛰</button>
     <div class="legend">
       <span><i style="background:var(--issue)"></i>問題單</span>
       <span><i style="background:var(--active)"></i>進場中</span>
@@ -1641,7 +1646,16 @@ let M=null; // 地圖轉接層：setView / fit / zoom / clear / add
 function leafletAdapter(){
   const el=$('map');el.innerHTML='';
   const map=L.map(el,{zoomControl:true}).setView([CENTER.lat,CENTER.lng],8);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'}).addTo(map);
+  // 底圖：一般地圖／衛星（看得到建築物，上面疊路名和地名）。右上「🛰 衛星」切換，每台裝置記住自己的選擇
+  const ES='https://server.arcgisonline.com/ArcGIS/rest/services/';
+  const baseStreet=L.tileLayer(ES+'World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
+  const satLayers=[L.tileLayer(ES+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'Imagery &copy; Esri'}),
+    L.tileLayer(ES+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,opacity:.85}),
+    L.tileLayer(ES+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18})];
+  let sat=false;try{sat=localStorage.getItem('fulin-maplayer')==='sat'}catch(e){}
+  const setBase=on=>{sat=on;if(on){map.removeLayer(baseStreet);satLayers.forEach(l=>{if(!map.hasLayer(l))l.addTo(map)});satLayers.forEach(l=>l.bringToBack());satLayers[0].bringToBack()}else{satLayers.forEach(l=>map.removeLayer(l));baseStreet.addTo(map);baseStreet.bringToBack()}
+    el.classList.toggle('sat',on);const b=$('lyrBtn');if(b){b.textContent=on?'🗺':'🛰';b.title=on?'切換成一般地圖':'切換成衛星（看得到建築物）'}try{localStorage.setItem('fulin-maplayer',on?'sat':'')}catch(e){}};
+  setBase(sat);const lb=$('lyrBtn');if(lb){lb.hidden=false;lb.onclick=()=>setBase(!sat)}
   map.zoomControl.setPosition('topright');
   const layer=L.layerGroup().addTo(map);
   const rlayer=L.layerGroup().addTo(map);
