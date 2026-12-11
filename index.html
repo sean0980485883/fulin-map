@@ -924,6 +924,15 @@ select option{background:#1C2A38;color:var(--ink)}
 .recent .ri a{grid-row:1 / span 2;grid-column:2;align-self:center;font-size:12px;font-weight:700;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:4px 8px;color:var(--ink);white-space:nowrap}
 .recent .ri a:hover{border-color:var(--accent,#1F63E0)}
 @media (max-width:760px){.recent{display:none!important}}
+/* 每日公告 */
+.mday{position:relative}
+.mnb{position:absolute;top:3px;right:4px;border:0;background:none;cursor:pointer;font-size:15px;line-height:1;padding:3px 4px;border-radius:6px;opacity:.28}
+.mnb:hover{opacity:1;background:rgba(0,0,0,.06)}.mnb.has{opacity:1}
+.mnote{margin:2px 4px;padding:3px 7px;border-radius:6px;background:#FFF3B0;border-left:4px solid #F2B705;color:#4A3B00;font-size:12px;font-weight:700;line-height:1.35;white-space:pre-wrap;word-break:break-all;cursor:pointer;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bnote{background:#FFF3B0!important;color:#4A3B00!important;font-weight:800;font-size:17px;text-align:left!important;padding:8px 14px!important;white-space:pre-wrap;cursor:pointer;border-left:6px solid #F2B705!important}
+.bnote small{display:block;font-weight:600;font-size:14px;margin-top:2px;opacity:.85}
+.wvnote{margin-top:8px;background:#FFF3B0;color:#4A3B00;border-radius:10px;padding:8px 12px;font-size:16px;font-weight:800;line-height:1.4;white-space:pre-wrap;border-left:5px solid #F2B705}
+.wvnote small{display:block;font-weight:600;font-size:14px;margin-top:3px}
 /* 衛星底圖切換 */
 .fitbtn.lyrbtn{top:132px;cursor:pointer}
 .fitbtn.lyrbtn[hidden]{display:none}
@@ -2073,6 +2082,18 @@ function openModal(title,body,buttons,cb,wide){closeModal();modalCb=cb;
       try{done=await modalCb(b.dataset.m,bg,b)}catch(err){showErr(err.message)}
       b.disabled=false;b.textContent=old;if(done)closeModal()}});
   bg.addEventListener('keydown',e=>{if(e.key==='Escape'){const md=bg.querySelector('.modal');if(md&&md.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea,select'))return;closeModal()}})}
+// ---- 每日公告（月曆的備註格子）：大家都能寫；排班總表、工人卡片、存成圖片都會顯示；存檔時後台自動翻泰文 ----
+function noteOf(d){return (DB.daynotes||[]).find(n=>n.date===d&&n.text)||null}
+function openDayNote(d){const n=noteOf(d);
+  openModal('📝 '+mdw(d)+' 公告','<textarea id="dnText" rows="5" maxlength="500" style="width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px" placeholder="例如：颱風停工、下午 3 點驗收、材料 10 點到貨">'+esc(n?n.text:'')+'</textarea>'+
+    '<div class="foot" style="margin-top:6px">月曆、排班總表、工人卡片和存成的圖片都會顯示。存檔時會自動翻成泰文給工人看。'+(n&&n.by?'<br>上次修改：'+esc(n.by):'')+'</div>'+(n&&n.th?'<div class="foot" style="margin-top:4px">泰文：'+esc(n.th)+'</div>':''),
+    [['取消','close']].concat(n?[['清除公告','clear']]:[]).concat([['儲存','save','primary']]),async act=>{
+      const text=act==='clear'?'':($('dnText').value||'').trim();if(act==='clear'&&!confirm('要清除 '+mdw(d)+' 的公告嗎？'))return false;
+      const r=await api('daynote_save',{date:d,text});DB.daynotes=(DB.daynotes||[]).filter(x=>x.date!==d);
+      if(text)DB.daynotes.push({date:d,text,th:(r.data&&r.data.th)||'',by:meName||''});renderToday();toast(text?'公告已儲存':'公告已清除');return true});
+  setTimeout(()=>{const t=$('dnText');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}},50)}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.mnb,.mnote,.bnote');if(!b||!b.dataset.note)return;e.preventDefault();e.stopPropagation();openDayNote(b.dataset.note)},true);
+document.addEventListener('dblclick',e=>{if(e.target.closest&&e.target.closest('.mnb,.mnote')){e.preventDefault();e.stopPropagation()}},true);
 // ---- 車子維修：選車＋開始～結束；月曆當天顯示「🔧 車 維修」，排班選車時標「維修中」（還是可以選） ----
 function carFixOf(d){return (DB.carfix||[]).filter(f=>f.car&&d>=f.from&&d<=(f.to||f.from))}
 function openCarFix(editId){const A=isAdmin();let ed=editId?(DB.carfix||[]).find(f=>f.id===editId)||null:null;
@@ -2462,7 +2483,7 @@ function crewNavUrl(c){const stops=crewNavStops(c);
 function shortNav(stops){return 'https://www.google.com/maps/dir//'+stops.map(x=>/^-?[\d.]+,-?[\d.]+$/.test(x)?x:encodeURIComponent(x)).join('/')}
 function boardHtml(d){const meName_=boardPlain?'':meName;const crews=crewsOf(d),rest=restOf(d);const dd=toDate(d);
   const total=crews.reduce((a,c)=>a+c.workers.length,0);
-  let h='<table class="board" id="boardTbl"><tbody>'+
+  const bn=noteOf(d);let h='<table class="board" id="boardTbl"><tbody>'+(bn?'<tr><td colspan="40" class="bnote" data-note="'+d+'">📝 公告：'+esc(bn.text)+(bn.th?'<small>'+esc(bn.th)+'</small>':'')+'</td></tr>':'')+
    '<tr>'+(boardPlain?'':'<td rowspan="3" class="navc navh"><div class="navall2"><button type="button" class="navall" data-t="navcopyall" data-d="'+d+'" title="全部複製：每組一條導航連結（多站串在一起）">🔗<small>全部複製</small></button><button type="button" class="navall sep" data-t="navcopysep" data-d="'+d+'" title="分開導航：每個案場各自一條導航連結">📍<small>分開導航</small></button></div>導航</td>')+'<td colspan="2" class="dt">'+(dd.getMonth()+1)+'/'+dd.getDate()+'</td><td colspan="7" rowspan="2" class="ttl">富林團隊</td><td class="rest">休息人員-司機</td><td class="restv" colspan="5">'+esc(rest.drivers.join('、')||'')+'</td></tr>'+
    '<tr><td colspan="2" class="dt">'+WK[dd.getDay()]+'</td><td class="rest">休息人員-工人</td><td class="restv" colspan="5">'+esc(rest.workers.join('、')||'')+'</td></tr>'+
    '<tr style="background:#F2F4F1"><th colspan="2" class="dt">案場</th><th>帶頭</th><th>車</th><th>工人</th><th>工人</th><th>工人</th><th>工人</th><th>'+total+'</th><th>施作項目</th><th>施作項目</th><th>施作項目</th><th>施作項目</th><th>施作項目</th><th>備註</th></tr>';
@@ -2482,7 +2503,7 @@ function workerHtml(d,plain){const crews=crewsOf(d).filter(c=>String(c.leader||'
   const me=plain?'':meName;const list=crews.map((c,i)=>({c,i})).sort((a,b)=>(me?(crewHas(b.c,me)-crewHas(a.c,me)):0));
   return '<div class="wv'+(plain?' plain':'')+'" data-wt="'+wvTheme+'"><div class="wvtop"><div class="wvbrand">富林施工團隊</div><h3>'+(dd.getMonth()+1)+'/'+dd.getDate()+' '+WK[dd.getDay()]+(rel[0]?'<small>'+rel[0]+'</small>':'')+'</h3>'+
     '<div class="wvth">'+TH_WK[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1)+(rel[1]?' · '+rel[1]:'')+'</div>'+
-    (restAll.length?'<div class="wvrest">😴 休息 พักงาน：<b>'+esc(restAll.join('、'))+'</b></div>':'')+'</div>'+
+    (restAll.length?'<div class="wvrest">😴 休息 พักงาน：<b>'+esc(restAll.join('、'))+'</b></div>':'')+(()=>{const n=noteOf(d);return n?'<div class="wvnote">📝 '+esc(n.text)+(n.th?'<small>'+esc(n.th)+'</small>':'')+'</div>':''})()+'</div>'+
     '<div class="wvg">'+(crews.length?list.map(({c,i})=>{const ls=crewSites(c);const th=String(c.siteThai||'').split('\n');const ws=(c.workers||[]).filter(Boolean);const ts=(c.tasks||[]).filter(Boolean);
       // 每張卡固定 5 段（頭、案場、工人、施作、備註），用 subgrid 讓同一排的卡片每一段都對齊
       return '<div class="wvc'+(me&&crewHas(c,me)?' me':'')+'"><div class="wvh"><span class="wvno">'+(i+1)+'</span><b class="wvld">'+esc(c.leader)+'</b>'+(c.car?'<span class="wvcar">'+esc(c.car)+'</span>':'')+'</div>'+
@@ -2573,6 +2594,7 @@ function monthHtml(d){const x=toDate(d);const y=x.getFullYear(),mo=x.getMonth();
     const plan=[];sites.forEach(s=>{if(s.status==='done'||inSched.has(s.name))return;planItems(s).forEach(it=>{if(it.d===dd)plan.push({s,it})})});
     h+='<div class="mday'+(other?' other':'')+(dd===DB.today?' today':'')+(dd===d?' sel':'')+'" data-day="'+dd+'">'+
       '<button class="mdh" data-t="mday" data-v="'+dd+'"'+(A?' data-edit="1" title="編輯這天排班"':'')+'><b class="'+(wd===0?'sun':wd===6?'sat':'')+'">'+t.getDate()+'</b><small>'+lunar(dd)+'</small></button>'+
+      (()=>{const n=noteOf(dd);return '<button class="mnb'+(n?' has':'')+'" data-note="'+dd+'" title="公告／備註（大家都看得到，工人卡片也會顯示）">📝</button>'+(n?'<div class="mnote" data-note="'+dd+'" title="點一下修改">'+esc(n.text)+'</div>':'')})()+
       carFixOf(dd).map(f=>'<span class="mfix" data-fix="'+esc(f.id)+'" title="'+esc(f.car+' 維修 '+mdw(f.from)+(f.to!==f.from?'～'+mdw(f.to):''))+'">🔧 '+esc(f.car)+' 維修</span>').join('')+
       crews.filter(c=>crewSites(c).length).map(c=>'<button class="mev segs" data-t="mday" data-v="'+dd+'" data-no="'+c.no+'"'+(A?' draggable="true"':'')+' title="'+esc(crewSites(c).join('、')+(c.leader?'｜'+c.leader:''))+'">'+crewSites(c).map(l=>'<span class="mseg" data-l="'+esc(l)+'" style="--sc:'+lineColor(c,l)+'">'+esc(l)+'</span>').join('')+(c.leader?'<small class="mlead">'+esc(c.leader)+'</small>':'')+'</button>').join('')+
       plan.map(({s,it})=>'<button class="mpl" data-t="msite" data-id="'+s.id+'" data-k="'+it.k+'"'+(A?' draggable="true"':'')+' title="預定進場，還沒排班">'+esc(s.name)+(A?'<span class="mqf" data-qf="'+s.id+'" title="看報價單／檔案">📄</span>':'')+(it.n?'<small>｜'+esc(it.n)+'</small>':'')+'</button>').join('')+
