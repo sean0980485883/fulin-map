@@ -924,6 +924,13 @@ select option{background:#1C2A38;color:var(--ink)}
 .recent .ri a{grid-row:1 / span 2;grid-column:2;align-self:center;font-size:12px;font-weight:700;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:4px 8px;color:var(--ink);white-space:nowrap}
 .recent .ri a:hover{border-color:var(--accent,#1F63E0)}
 @media (max-width:760px){.recent{display:none!important}}
+/* 一次進貨 */
+.bilist{display:grid;gap:0;max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.birow{display:grid;grid-template-columns:1fr auto 90px;gap:10px;align-items:center;padding:6px 10px;border-top:1px solid var(--line)}.birow:first-child{border-top:0}
+.birow .bin{font-weight:700}.birow .bin small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.birow .bis{color:var(--muted);font-size:12px;white-space:nowrap}
+.birow .biq{width:90px;padding:6px 8px;font-size:16px;text-align:right;border:1px solid var(--line);border-radius:8px;font-family:var(--mono)}
+.bitot{margin-top:8px;font-weight:700}
 /* 每日公告：日期右邊同一行 */
 .mdrow{display:flex;align-items:center;gap:4px;min-width:0}
 .mdrow .mdh{width:auto!important;flex:none}
@@ -3208,6 +3215,22 @@ function openMoveModal(it){if(!it)return;const kinds=isAdmin()?['出貨','進貨
   $('skKind').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;kind=b.dataset.k;$('skKind').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
     $('skSiteW').hidden=kind!=='出貨';$('skQL').textContent=kind==='調整'?'調整數量（多了填正數、少了填負數）':'數量'});
   $('skPlace').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;place=b.dataset.p;$('skPlace').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))})}
+// 一次進貨：這一頁類別的所有品項一起進大倉，整批一個備註（每個品項的紀錄都看得到）
+function openBulkIn(type){const list=itemsOfTypes([type]);if(!list.length){toast('這個類別沒有品項');return}
+  openModal('📦 一次進貨：'+type+'（進大倉）',
+   '<div class="grid2"><div class="fld"><label for="biDate">進貨日期</label><input id="biDate" type="date" value="'+DB.today+'"></div>'+
+   '<div class="fld"><label for="biNote">備註（整批共用，例如廠商、單號）</label><input id="biNote" placeholder="例如：12/23 鐵件廠 出貨單 #1234"></div></div>'+
+   '<div class="foot" style="margin:4px 0 8px">只填有進貨的品項，空白的不會記。Enter 跳下一格。</div>'+
+   '<div class="bilist">'+list.map((i,k)=>'<label class="birow"><span class="bin">'+esc(itemLabel(i))+(i.thai?'<small>'+esc(i.thai)+'</small>':'')+'</span><span class="bis">大倉 '+fmtN(i.big)+'</span><input type="number" inputmode="numeric" min="0" step="1" class="biq" data-id="'+i.id+'" data-k="'+k+'" placeholder="0"></label>').join('')+'</div>'+
+   '<div class="bitot foot" id="biTot">共 0 項、0 件</div><div class="merr" id="merr" hidden></div>',
+   [['取消','close'],['儲存進貨','ok','primary']],async act=>{if(act!=='ok')return true;
+     const rows=[...document.querySelectorAll('.biq')].map(x=>({itemId:x.dataset.id,qty:Math.abs(Number(x.value)||0)})).filter(x=>x.qty>0);
+     if(!rows.length){showErr('還沒有填任何數量');return false}const date=val('biDate')||DB.today,note=val('biNote');
+     await api('stock_bulk',{date,note,items:rows});toast('已進貨 '+rows.length+' 項，共 '+rows.reduce((a,x)=>a+x.qty,0)+' 件');await load();if(wk)loadWeek();return true},true);
+  const box=document.querySelector('#modalBg .mb');const tot=()=>{const q=[...box.querySelectorAll('.biq')].map(x=>Number(x.value)||0).filter(x=>x>0);$('biTot').textContent='共 '+q.length+' 項、'+q.reduce((a,b)=>a+b,0)+' 件'};
+  box.addEventListener('input',e=>{if(e.target.classList.contains('biq'))tot()});
+  box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('biq')){e.preventDefault();const n=box.querySelector('.biq[data-k="'+(+e.target.dataset.k+1)+'"]');if(n)n.focus()}});
+  setTimeout(()=>{const f=box.querySelector('.biq');if(f)f.focus()},60)}
 async function openHistory(it){if(!it)return;
   openModal('紀錄：'+itemLabel(it),'<div class="foot">讀取中…</div>',(isAdmin()?[['編輯品項','edit']]:[]).concat(canField()?[['登記出貨／進貨','reg']]:[]).concat([['關閉','close','primary']]),async act=>{if(act==='edit'){closeModal();openItemModal(it);return false}
     if(act==='reg'){closeModal();openMoveModal(it);return false}
@@ -3296,7 +3319,7 @@ function renderSheet(){const el=$('stockPage');if(!wk)return;const days=weekDays
   const alerts=stockItems.filter(i=>i.st==='out'||i.st==='neg'||i.st==='low').length;const d0=toDate(days[0]),d6=toDate(days[6]);
   let h='<div class="pagehead"><h2>庫存</h2><div class="actions">'+
     '<button class="btn" data-w="alerts">缺貨提醒'+(alerts?' <span class="badge">'+alerts+'</span>':'')+'</button>'+
-    (A?'<button class="btn" data-w="print">列印這張給倉管</button><button class="btn" data-w="newitem">＋ 品項</button>':'')+'</div></div>'+
+    (A?'<button class="btn primary" data-w="bulkin">📦 一次進貨</button><button class="btn" data-w="print">列印這張給倉管</button><button class="btn" data-w="newitem">＋ 品項</button>':'')+'</div></div>'+
    '<div class="sbar shbar"><div class="seg">'+['大倉','油車'].map(p=>'<button data-w="place" data-v="'+p+'" aria-pressed="'+(wk.place===p)+'">'+p+'</button>').join('')+'</div>'+
    '<div class="seg">'+types.map(t=>'<button data-w="type" data-v="'+esc(t)+'" aria-pressed="'+(wk.type===t)+'">'+esc(t)+'</button>').join('')+'</div>'+
    '<div class="wknav"><button class="btn" data-w="prev" aria-label="上一週">‹</button><span>'+(d0.getMonth()+1)+'/'+d0.getDate()+' ～ '+(d6.getMonth()+1)+'/'+d6.getDate()+'</span><button class="btn" data-w="next" aria-label="下一週">›</button>'+
@@ -3343,6 +3366,7 @@ async function weekClick(e){const b=e.target.closest('[data-w]');if(!b)return;co
   if(w==='alerts'){if(!leave())return stay();wk.dirty=false;stockMode='list';stFilter='out';renderStock();return}
   if(w==='newitem'){openItemModal(null);return}
   if(w==='print'){printWeek(wk.from,[wk.place],[wk.type]);return}
+  if(w==='bulkin'){openBulkIn(wk.type);return}
   if(w==='item'){openHistory(stockItems.find(x=>x.id===b.dataset.v));return}
   if(w==='prev'||w==='next'||w==='thisweek'){if(!leave())return stay();wk.from=w==='thisweek'?mondayOf(DB.today):addDays(wk.from,w==='prev'?-7:7);wk.data=null;return loadWeek()}
   if(w==='place'){if(wk.place===b.dataset.v)return;if(!leave())return stay();wk.place=b.dataset.v;wk.data=null;return loadWeek()}
