@@ -930,6 +930,10 @@ td.wk .wst{position:absolute;left:3px;right:3px;bottom:2px;margin:0!important;pa
 .wst{display:block;margin:0 auto 2px;padding:0 6px;border:1px dashed rgba(127,140,150,.45);border-radius:6px;background:transparent;color:#8A96A0;font:inherit;font-size:10px!important;font-style:normal;font-weight:600;line-height:1.5;cursor:pointer;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wst.on{border:1px solid #1F63E0;background:#E7F0FF;color:#1D4ED8}
 .mwk{display:inline-flex;flex-direction:column;align-items:stretch}
+.wspop{position:fixed;z-index:5000;background:var(--panel,#fff);color:var(--ink,#1C2A33);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:10px 12px;min-width:200px;max-width:320px}
+.wspop .wsh{font-size:13px;margin-bottom:6px}.wspop label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:14px;cursor:pointer}
+.wspop .wsf{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}.wspop .wsf button{border:1px solid var(--line);border-radius:8px;padding:4px 10px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.wspop .wsf .pri{background:#1F63E0;border-color:#1F63E0;color:#fff}
 /* 列表最前面的複製按鈕 */
 .rcopy{display:inline-grid;place-items:center;width:26px;height:22px;margin-right:6px;border:1px solid var(--line);border-radius:6px;font-size:13px;line-height:1;vertical-align:1px;cursor:pointer;background:rgba(127,140,150,.08)}
 .rcopy:hover{border-color:var(--accent,#1F63E0);background:rgba(127,140,150,.2)}
@@ -2330,7 +2334,7 @@ async function fillHist(s,boxId){boxId=boxId||'histBox';let list,partial=false;c
   const box=$(boxId);if(!box||(boxId==='histBox'&&selected!==s.id))return;
   list=list.filter(x=>String(x.leader||'').trim()); // 沒有帶頭的那幾天不顯示
   // 有標「工人站」的：只算去這一站或沒標的人
-  list=list.map(x=>{const w=x.ws||{};if(!Object.keys(w).length)return x;return Object.assign({},x,{workers:(x.workers||[]).filter(n=>!w[n]||w[n]===s.name)})});
+  list=list.map(x=>{const w=x.ws||{};if(!Object.keys(w).length)return x;return Object.assign({},x,{workers:(x.workers||[]).filter(n=>{const v=w[n];return !v||v==='*'||(Array.isArray(v)?v.includes(s.name):v===s.name)})})});
   if(!list.length){box.innerHTML='<h4>施工紀錄</h4><div class="foot">還沒有排班紀錄。'+(partial?'（後台更新後可以看到全部歷史）':'')+'</div>';return}
   const days=[...new Set(list.map(x=>x.date))];const cnt={},last={};
   list.forEach(x=>[x.leader].concat(x.workers).filter(n=>n&&!SPECIAL.test(n)).forEach(n=>{cnt[n]=(cnt[n]||0)+1;if(!last[n])last[n]=x.date}));
@@ -2759,17 +2763,30 @@ function usedPeople(skip){const u=new Set();const add=(v,k)=>{if(v&&k!==skip&&!S
   draft.restD.forEach((v,j)=>add(v,'rd|'+j));draft.restW.forEach((v,j)=>add(v,'rw|'+j));
   draft.crews.forEach((c,i)=>{add(c.leader,'l|'+i);c.workers.forEach((v,j)=>add(v,'w|'+i+'|'+j))});return u}
 function usedCars(skip){const u=new Set();draft.crews.forEach((c,i)=>{if(c.car&&'c|'+i!==skip)u.add(c.car)});return u}
-// 工人站：同一組載出去、但工人各去不同案場時，在工人名字下面點小標籤切換「全部／某一站」。只影響施工紀錄
+// 工人站：同一組載出去、但工人各去不同案場時，標「誰去哪幾站」。只影響施工紀錄
+//  ws[人]＝['站A','站B']（只去這幾站）／'*'（全部，手動選的）／沒有（全部）。
+//  沒標過的人會自動依「最近 40 天他去過哪些站」先標好，不對再點標籤改
 function wsSites(c){return crewSites(c).filter(l=>!SPECIAL_SITES.includes(l))}
 function wsShort(l){const t=String(l).trim().split(/\s+/)[0];return t.length>4?t.slice(0,4):t}
-function wsTag(c,i,v){if(!v||SPECIAL.test(v))return '';const ls=wsSites(c);if(ls.length<2)return '';const w=(c.ws||{})[v];const on=w&&ls.includes(w);
-  return '<button type="button" class="wst'+(on?' on':'')+'" data-wst="'+i+'" data-wn="'+esc(v)+'" title="'+(on?'只去 '+esc(w):'整組的案場都算')+'（點一下切換）">'+(on?esc(wsShort(w)):'全部')+'</button>'}
-function wsClean(c){const ls=wsSites(c),o={};c.workers.filter(Boolean).forEach(w=>{const v=(c.ws||{})[w];if(v&&ls.includes(v))o[w]=v});return o}
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.wst');if(!b||!draft)return;e.preventDefault();e.stopPropagation();
-  const c=draft.crews[+b.dataset.wst];if(!c)return;const n=b.dataset.wn,ls=wsSites(c);c.ws=c.ws||{};const cur=c.ws[n]&&ls.includes(c.ws[n])?ls.indexOf(c.ws[n]):-1;
-  const nx=cur+1;if(nx>=ls.length)delete c.ws[n];else c.ws[n]=ls[nx];renderSchedEditor()},true);
+function wsArr(c,n){const v=(c.ws||{})[n];if(!v||v==='*')return null;const ls=wsSites(c);const a=(Array.isArray(v)?v:[v]).filter(x=>ls.includes(x));return a.length?a:null}
+function wsVisited(n,date){const m={};(DB.sched||[]).forEach(x=>{if(!(x.date<date)||!String(x.leader||'').trim()||!(x.workers||[]).includes(n))return;const v=(x.ws||{})[n];
+  crewSites(x).forEach(l=>{if(!v||v==='*'||(Array.isArray(v)?v.includes(l):v===l))m[l]=1})});return m}
+function wsAuto(){if(!draft)return;draft.crews.forEach(c=>{const ls=wsSites(c);if(ls.length<2)return;c.ws=c.ws||{};
+  c.workers.filter(n=>n&&!SPECIAL.test(n)).forEach(n=>{if(c.ws[n]!==undefined)return;const vis=wsVisited(n,draft.date);const hit=ls.filter(l=>vis[l]);if(hit.length&&hit.length<ls.length)c.ws[n]=hit})})}
+function wsTag(c,i,v){if(!v||SPECIAL.test(v))return '';const ls=wsSites(c);if(ls.length<2)return '';const a=wsArr(c,v);
+  return '<button type="button" class="wst'+(a?' on':'')+'" data-wst="'+i+'" data-wn="'+esc(v)+'" title="'+(a?'只去：'+esc(a.join('、')):'整組的案場都算')+'（點一下修改）">'+(a?esc(wsShort(a[0]))+(a.length>1?'+'+(a.length-1):''):'全部')+'</button>'}
+function wsClean(c){const ls=wsSites(c),o={};c.workers.filter(Boolean).forEach(w=>{const v=(c.ws||{})[w];if(v==='*'){o[w]='*';return}const a=wsArr(c,w);if(a)o[w]=a});return o}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.wst');if(!b||!draft)return;e.preventDefault();e.stopPropagation();openWsPick(+b.dataset.wst,b.dataset.wn,b)},true);
+function openWsPick(i,n,anchor){const c=draft.crews[i];if(!c)return;const ls=wsSites(c);const old=document.getElementById('wsPop');if(old)old.remove();
+  const cur=wsArr(c,n)||[];const p=document.createElement('div');p.id='wsPop';p.className='wspop';
+  p.innerHTML='<div class="wsh"><b>'+esc(n)+'</b> 去哪幾站？</div>'+ls.map(l=>'<label><input type="checkbox" value="'+esc(l)+'"'+(cur.includes(l)?' checked':'')+'> '+esc(l)+'</label>').join('')+
+    '<div class="wsf"><button type="button" data-wsa="all">全部都去</button><button type="button" data-wsa="ok" class="pri">完成</button></div>';
+  document.body.appendChild(p);const r=anchor.getBoundingClientRect();p.style.left=Math.max(8,Math.min(innerWidth-p.offsetWidth-8,r.left-40))+'px';p.style.top=Math.min(innerHeight-p.offsetHeight-8,r.bottom+4)+'px';
+  const done=all=>{c.ws=c.ws||{};const sel=[...p.querySelectorAll('input:checked')].map(x=>x.value);c.ws[n]=all||!sel.length||sel.length===ls.length?'*':sel;p.remove();document.removeEventListener('mousedown',out,true);renderSchedEditor()};
+  const out=e=>{if(!p.contains(e.target)){done(false)}};setTimeout(()=>document.addEventListener('mousedown',out,true),0);
+  p.addEventListener('click',e=>{const a=e.target.closest('[data-wsa]');if(!a)return;done(a.dataset.wsa==='all')})}
 function gsel(key,opts,v,used){return '<button type="button" class="gcell'+(v?'':' empty')+(key===gpopKey?' act':'')+'" data-g="'+key+'">'+(v?esc(v):'<i>＋</i>')+'</button>'}
-function renderSchedEditor(){pendingRender=false;if(isPhone())return renderSchedMobile();const el=$('todayPage');const D=draft;const dd=toDate(D.date);
+function renderSchedEditor(){pendingRender=false;wsAuto();if(isPhone())return renderSchedMobile();const el=$('todayPage');const D=draft;const dd=toDate(D.date);
   const allPeople=DB.people.map(p=>p.name);const L=leaders(),W=workersL(),C=DB.cars,TK=DB.tasks.map(t=>t.zh);
   const usedSite=new Set();D.crews.forEach(c=>crewSites(c).forEach(l=>usedSite.add(l)));
   const total=D.crews.reduce((a,c)=>a+c.workers.filter(Boolean).length,0);
