@@ -924,6 +924,9 @@ select option{background:#1C2A38;color:var(--ink)}
 .recent .ri a{grid-row:1 / span 2;grid-column:2;align-self:center;font-size:12px;font-weight:700;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:4px 8px;color:var(--ink);white-space:nowrap}
 .recent .ri a:hover{border-color:var(--accent,#1F63E0)}
 @media (max-width:760px){.recent{display:none!important}}
+/* 列表最前面的複製按鈕 */
+.rcopy{display:inline-grid;place-items:center;width:26px;height:22px;margin-right:6px;border:1px solid var(--line);border-radius:6px;font-size:13px;line-height:1;vertical-align:1px;cursor:pointer;background:rgba(127,140,150,.08)}
+.rcopy:hover{border-color:var(--accent,#1F63E0);background:rgba(127,140,150,.2)}
 /* 一次進貨 */
 .bilist{display:grid;gap:0;max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .birow{display:grid;grid-template-columns:1fr auto 90px;gap:10px;align-items:center;padding:6px 10px;border-top:1px solid var(--line)}.birow:first-child{border-top:0}
@@ -1792,7 +1795,7 @@ function renderList(){const q=$('q').value.trim().toLowerCase();const html=[];le
     any=true;html.push('<div class="group"><h2>'+d.label+' · '+items.length+'</h2>');
     for(const s of items){const b=BK[bucket(s)];const c=M2[s.id];const done=s.status==='done';
       const btn=done?'<span class="donetag">✓ 已完工</span>':(d.k==='today'&&isAdmin()?'<span class="donebtn'+(doneArm===s.id?' sure':'')+'" data-done="'+s.id+'">'+(doneArm===s.id?'確定完工？':'✓ 完工')+'</span>':'');
-      html.push('<button class="row trow" data-id="'+s.id+'" style="--c:var('+b.c+')"><span class="stripe"></span><span class="nm"><span class="star '+(d.k==='today'?'st-t':'st-m')+'">★</span>'+esc(s.name)+'</span>'+btn+'<div class="sub">'+esc([c&&c.leader?'帶頭 '+c.leader:'',b.label,s.address].filter(Boolean).join(' · '))+'</div></button>')}
+      html.push('<button class="row trow" data-id="'+s.id+'" style="--c:var('+b.c+')"><span class="stripe"></span><span class="nm"><span class="rcopy" data-cp="s:'+s.id+'" title="複製資訊（地址、電話、導航）">📋</span><span class="star '+(d.k==='today'?'st-t':'st-m')+'">★</span>'+esc(s.name)+'</span>'+btn+'<div class="sub">'+esc([c&&c.leader?'帶頭 '+c.leader:'',b.label,s.address].filter(Boolean).join(' · '))+'</div></button>')}
     if(!items.length)html.push('<div class="empty">'+(d.k==='today'?'今天':'明天')+'的排班還沒有對到有帶頭的案場。</div>');html.push('</div>')}
   for(const b of BUCKETS){if(!filters.has(b.k))continue;
     const items=sites.filter(s=>bucket(s)===b.k&&(!q||matchQ(s,q)));
@@ -1807,11 +1810,11 @@ function renderList(){const q=$('q').value.trim().toLowerCase();const html=[];le
       else sub='<div class="sub">'+esc([s.owner,s.address].filter(Boolean).join(' · '))+'</div>';
       if(s.lat==null)right+=' <span class="loc">未定位</span>';
       const no=route.indexOf(s.id)+1;if(routeMode&&no)right='<span class="stopno">第 '+no+' 站</span>';
-      html.push('<button class="row'+(routeMode&&no?' instop':'')+'" data-id="'+s.id+'" style="--c:var('+b.c+')"><span class="stripe"></span><span class="nm">'+(todayBySite[s.id]?'<span class="star st-t" title="今日出車">★</span>':dLead('tomorrow',s)?'<span class="star st-m" title="明天出車">★</span>':'')+esc(s.name)+'</span><span class="loc">'+right+'</span>'+sub+'</button>')}
+      html.push('<button class="row'+(routeMode&&no?' instop':'')+'" data-id="'+s.id+'" style="--c:var('+b.c+')"><span class="stripe"></span><span class="nm"><span class="rcopy" data-cp="s:'+s.id+'" title="複製資訊（地址、電話、導航）">📋</span>'+(todayBySite[s.id]?'<span class="star st-t" title="今日出車">★</span>':dLead('tomorrow',s)?'<span class="star st-m" title="明天出車">★</span>':'')+esc(s.name)+'</span><span class="loc">'+right+'</span>'+sub+'</button>')}
     html.push('</div>')}
   if(filters.has('vendor')){const items=vendors.filter(v=>!q||[v.name,v.address,v.phone,v.note].some(x=>String(x||'').toLowerCase().includes(q))).sort((a,c)=>(c.lat??-99)-(a.lat??-99));any=true;
     html.push('<div class="group"><h2>🏭 廠商 · '+items.length+(isAdmin()?'<button class="vadd" data-vact="add">＋ 新增廠商</button>':'')+'</h2>');
-    items.forEach(v=>{const no=route.indexOf(v.id)+1;html.push('<button class="row vrow'+(routeMode&&no?' instop':'')+'" data-vid="'+v.id+'" style="--c:#6D4AAE"><span class="stripe"></span><span class="nm">🏭 '+esc(v.name)+'</span><span class="loc">'+(routeMode&&no?'<span class="stopno">第 '+no+' 站</span>':v.lat==null?'未定位':'')+'</span><div class="sub">'+esc([v.phone,v.address].filter(Boolean).join(' · ')||'（沒有電話、地址）')+'</div></button>')});
+    items.forEach(v=>{const no=route.indexOf(v.id)+1;html.push('<button class="row vrow'+(routeMode&&no?' instop':'')+'" data-vid="'+v.id+'" style="--c:#6D4AAE"><span class="stripe"></span><span class="nm"><span class="rcopy" data-cp="v:'+v.id+'" title="複製資訊（地址、電話、導航）">📋</span>🏭 '+esc(v.name)+'</span><span class="loc">'+(routeMode&&no?'<span class="stopno">第 '+no+' 站</span>':v.lat==null?'未定位':'')+'</span><div class="sub">'+esc([v.phone,v.address].filter(Boolean).join(' · ')||'（沒有電話、地址）')+'</div></button>')});
     if(!items.length)html.push('<div class="empty">還沒有廠商。'+(isAdmin()?'按「＋ 新增廠商」加入。':'')+'</div>');html.push('</div>')}
   if(!any)html.push('<div class="empty">'+(loaded?(sites.length?'沒有符合篩選條件的案場。點上方的分類可以切換顯示。':'試算表裡還沒有案場資料。'):'載入中…')+'</div>');
   $('pbody').innerHTML=(routeMode?routeHtml():'')+html.join('')}
@@ -1864,6 +1867,10 @@ function siteInfoText(s){const L=['【'+s.name+'】'];
   if(s.issue)L.push((s.status==='issue'?'問題：':'備註：')+s.issue);
   const nav=s.lat!=null?shortNav([(+s.lat).toFixed(5)+','+(+s.lng).toFixed(5)]):(s.address?shortNav([s.address]):'');if(nav)L.push('導航：'+nav);
   return L.join('\n')}
+// 列表每一列最前面的 📋：直接複製這個案場／廠商的資訊，不用點進去
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.rcopy');if(!b)return;e.preventDefault();e.stopPropagation();
+  const [k,id]=b.dataset.cp.split(':');if(k==='s'){const s=sites.find(x=>x.id===id);if(s)copyInfo(s)}else{const v=vendors.find(x=>x.id===id);if(v)copyInfo({name:v.name,address:v.address,phone:v.phone,lat:v.lat,lng:v.lng,issue:v.note})}
+  b.textContent='✓';setTimeout(()=>{b.textContent='📋'},1200)},true);
 function copyInfo(s){const t=siteInfoText(s);if(copySync(t)){toast('已複製「'+s.name+'」資訊，可以貼到 LINE');return}
   if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(()=>toast('已複製「'+s.name+'」資訊')).catch(()=>copyBox(t));return}
   copyBox(t)}
